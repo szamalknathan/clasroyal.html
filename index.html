@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mini Clash Royale</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+    overflow:hidden;
+    background:#111827;
+    font-family:Arial;
+}
+
+canvas{
+    display:block;
+    background:#4caf50;
+}
+
+#topUI{
+    position:absolute;
+    top:10px;
+    width:100%;
+    text-align:center;
+    color:white;
+    font-size:30px;
+    font-weight:bold;
+}
+
+#cards{
+    position:absolute;
+    bottom:20px;
+    width:100%;
+    display:flex;
+    justify-content:center;
+    gap:20px;
+}
+
+.card{
+    width:120px;
+    height:140px;
+    background:white;
+    border-radius:20px;
+    cursor:pointer;
+    display:flex;
+    flex-direction:column;
+    justify-content:center;
+    align-items:center;
+    font-weight:bold;
+    transition:0.2s;
+    border:4px solid #333;
+}
+
+.card:hover{
+    transform:translateY(-10px);
+}
+
+.cost{
+    margin-top:10px;
+    background:#7b1fa2;
+    color:white;
+    width:35px;
+    height:35px;
+    border-radius:50%;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+}
+
+#elixirBar{
+    position:absolute;
+    bottom:180px;
+    left:50%;
+    transform:translateX(-50%);
+    width:420px;
+    height:25px;
+    border:3px solid white;
+    border-radius:20px;
+    overflow:hidden;
+}
+
+#elixir{
+    width:100%;
+    height:100%;
+    background:linear-gradient(to right,#8e24aa,#e040fb);
+}
+
+</style>
+</head>
+
+<body>
+
+<div id="topUI">
+    MINI CLASH ROYALE
+</div>
+
+<div id="elixirBar">
+    <div id="elixir"></div>
+</div>
+
+<div id="cards">
+
+    <div class="card" onclick="spawnTroop('knight')">
+        ⚔️
+        Knight
+        <div class="cost">3</div>
+    </div>
+
+    <div class="card" onclick="spawnTroop('giant')">
+        👊
+        Giant
+        <div class="cost">5</div>
+    </div>
+
+    <div class="card" onclick="spawnTroop('archer')">
+        🏹
+        Archer
+        <div class="cost">4</div>
+    </div>
+
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+
+const elixirBar = document.getElementById("elixir");
+
+let elixir = 10;
+
+const troops = [];
+const enemyTroops = [];
+
+/////////////////////
+// TOWERS
+/////////////////////
+
+const towers = [
+
+    // PLAYER
+    {
+        x:250,
+        y:canvas.height-170,
+        hp:1500,
+        maxHp:1500,
+        team:"player",
+        type:"small"
+    },
+
+    {
+        x:canvas.width-250,
+        y:canvas.height-170,
+        hp:1500,
+        maxHp:1500,
+        team:"player",
+        type:"small"
+    },
+
+    {
+        x:canvas.width/2,
+        y:canvas.height-120,
+        hp:4000,
+        maxHp:4000,
+        team:"player",
+        type:"king"
+    },
+
+    // ENEMY
+    {
+        x:250,
+        y:170,
+        hp:1500,
+        maxHp:1500,
+        team:"enemy",
+        type:"small"
+    },
+
+    {
+        x:canvas.width-250,
+        y:170,
+        hp:1500,
+        maxHp:1500,
+        team:"enemy",
+        type:"small"
+    },
+
+    {
+        x:canvas.width/2,
+        y:120,
+        hp:4000,
+        maxHp:4000,
+        team:"enemy",
+        type:"king"
+    }
+
+];
+
+/////////////////////
+// TROOP CLASS
+/////////////////////
+
+class Troop{
+
+    constructor(type,team){
+
+        this.type = type;
+        this.team = team;
+
+        this.x = canvas.width/2;
+
+        this.y =
+            team === "player"
+            ?
+            canvas.height-250
+            :
+            250;
+
+        if(type === "knight"){
+
+            this.hp = 350;
+            this.damage = 15;
+            this.speed = 1.5;
+            this.color = "#2196f3";
+            this.size = 22;
+        }
+
+        if(type === "giant"){
+
+            this.hp = 1200;
+            this.damage = 35;
+            this.speed = 0.8;
+            this.color = "#795548";
+            this.size = 34;
+        }
+
+        if(type === "archer"){
+
+            this.hp = 250;
+            this.damage = 10;
+            this.speed = 1.8;
+            this.color = "#e91e63";
+            this.size = 18;
+        }
+    }
+
+    draw(){
+
+        ctx.beginPath();
+        ctx.fillStyle = this.color;
+        ctx.arc(this.x,this.y,this.size,0,Math.PI*2);
+        ctx.fill();
+
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "white";
+        ctx.stroke();
+
+        // HP BAR
+        ctx.fillStyle = "red";
+        ctx.fillRect(this.x-25,this.y-40,50,6);
+
+        ctx.fillStyle = "lime";
+
+        ctx.fillRect(
+            this.x-25,
+            this.y-40,
+            (this.hp/1200)*50,
+            6
+        );
+    }
+
+    update(){
+
+        const enemyTeam =
+            this.team === "player"
+            ? "enemy"
+            : "player";
+
+        // Célpont keresés
+        let targets =
+            towers.filter(t=>
+                t.team === enemyTeam &&
+                t.hp > 0
+            );
+
+        // Először kisebb tornyok
+        const smallTowers =
+            targets.filter(t=>t.type==="small");
+
+        if(smallTowers.length > 0){
+
+            targets = smallTowers;
+
+        }else{
+
+            targets =
+                targets.filter(t=>t.type==="king");
+        }
+
+        let target = targets[0];
+
+        // legközelebbi torony
+        let bestDist = 999999;
+
+        targets.forEach(t=>{
+
+            let d = Math.hypot(
+                this.x-t.x,
+                this.y-t.y
+            );
+
+            if(d < bestDist){
+
+                bestDist = d;
+                target = t;
+            }
+        });
+
+        // HÍD RENDSZER
+        const leftBridgeX = canvas.width/2 - 190;
+        const rightBridgeX = canvas.width/2 + 190;
+
+        const riverTop = canvas.height/2 - 70;
+        const riverBottom = canvas.height/2 + 70;
+
+        let nextY =
+            this.team === "player"
+            ?
+            this.y - this.speed
+            :
+            this.y + this.speed;
+
+        let wantsRiver =
+            nextY > riverTop &&
+            nextY < riverBottom;
+
+        if(wantsRiver){
+
+            let targetBridge =
+                Math.abs(this.x-leftBridgeX)
+                <
+                Math.abs(this.x-rightBridgeX)
+                ?
+                leftBridgeX
+                :
+                rightBridgeX;
+
+            if(Math.abs(this.x-targetBridge) > 10){
+
+                if(this.x < targetBridge)
+                    this.x += this.speed;
+
+                if(this.x > targetBridge)
+                    this.x -= this.speed;
+
+            }else{
+
+                this.y = nextY;
+            }
+
+        }else{
+
+            // normál mozgás
+            let dx = target.x - this.x;
+            let dy = target.y - this.y;
+
+            let dist = Math.hypot(dx,dy);
+
+            // támadás
+            if(dist < 80){
+
+                target.hp -= this.damage * 0.1;
+
+            }else{
+
+                this.x += dx/dist * this.speed;
+                this.y += dy/dist * this.speed;
+            }
+        }
+    }
+}
+
+/////////////////////
+// SPAWN
+/////////////////////
+
+function spawnTroop(type){
+
+    let cost = 0;
+
+    if(type==="knight") cost = 3;
+    if(type==="giant") cost = 5;
+    if(type==="archer") cost = 4;
+
+    if(elixir >= cost){
+
+        elixir -= cost;
+
+        troops.push(
+            new Troop(type,"player")
+        );
+    }
+}
+
+/////////////////////
+// ENEMY AI
+/////////////////////
+
+setInterval(()=>{
+
+    let rand = Math.random();
+
+    if(rand < 0.33){
+
+        enemyTroops.push(
+            new Troop("knight","enemy")
+        );
+
+    }else if(rand < 0.66){
+
+        enemyTroops.push(
+            new Troop("giant","enemy")
+        );
+
+    }else{
+
+        enemyTroops.push(
+            new Troop("archer","enemy")
+        );
+    }
+
+},3000);
+
+/////////////////////
+// DRAW ARENA
+/////////////////////
+
+function drawArena(){
+
+    ctx.fillStyle = "#4caf50";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // fű csíkok
+    for(let i=0;i<canvas.height;i+=80){
+
+        ctx.fillStyle =
+            i%160===0
+            ?
+            "#43a047"
+            :
+            "#4caf50";
+
+        ctx.fillRect(0,i,canvas.width,80);
+    }
+
+    // river
+    ctx.fillStyle = "#42a5f5";
+
+    ctx.fillRect(
+        0,
+        canvas.height/2-70,
+        canvas.width,
+        140
+    );
+
+    // bridges
+    ctx.fillStyle = "#8d6e63";
+
+    ctx.fillRect(
+        canvas.width/2-260,
+        canvas.height/2-70,
+        140,
+        140
+    );
+
+    ctx.fillRect(
+        canvas.width/2+120,
+        canvas.height/2-70,
+        140,
+        140
+    );
+
+    // middle line
+    ctx.strokeStyle = "white";
+    ctx.lineWidth = 5;
+
+    ctx.beginPath();
+
+    ctx.moveTo(0,canvas.height/2);
+    ctx.lineTo(canvas.width,canvas.height/2);
+
+    ctx.stroke();
+}
+
+/////////////////////
+// DRAW TOWERS
+/////////////////////
+
+function drawTowers(){
+
+    towers.forEach(t=>{
+
+        if(t.hp <= 0) return;
+
+        // tower
+        ctx.fillStyle =
+            t.team==="player"
+            ?
+            "#1565c0"
+            :
+            "#c62828";
+
+        let size =
+            t.type==="king"
+            ? 90
+            : 70;
+
+        ctx.fillRect(
+            t.x-size/2,
+            t.y-size/2,
+            size,
+            size
+        );
+
+        // roof
+        ctx.fillStyle =
+            t.team==="player"
+            ?
+            "#42a5f5"
+            :
+            "#ef5350";
+
+        ctx.fillRect(
+            t.x-size/2-5,
+            t.y-size/2-20,
+            size+10,
+            20
+        );
+
+        // HP BAR
+        ctx.fillStyle = "red";
+
+        ctx.fillRect(
+            t.x-40,
+            t.y-size/2-35,
+            80,
+            10
+        );
+
+        ctx.fillStyle = "lime";
+
+        ctx.fillRect(
+            t.x-40,
+            t.y-size/2-35,
+            (t.hp/t.maxHp)*80,
+            10
+        );
+    });
+}
+
+/////////////////////
+// WIN SYSTEM
+/////////////////////
+
+function checkWin(){
+
+    const enemyKing =
+        towers.find(t=>
+            t.team==="enemy" &&
+            t.type==="king"
+        );
+
+    const playerKing =
+        towers.find(t=>
+            t.team==="player" &&
+            t.type==="king"
+        );
+
+    if(enemyKing.hp <= 0){
+
+        ctx.fillStyle = "gold";
+        ctx.font = "120px Arial";
+        ctx.fillText(
+            "GYŐZTÉL!",
+            canvas.width/2-300,
+            canvas.height/2
+        );
+
+        return true;
+    }
+
+    if(playerKing.hp <= 0){
+
+        ctx.fillStyle = "red";
+        ctx.font = "120px Arial";
+        ctx.fillText(
+            "VESZTETTÉL!",
+            canvas.width/2-350,
+            canvas.height/2
+        );
+
+        return true;
+    }
+
+    return false;
+}
+
+/////////////////////
+// GAME LOOP
+/////////////////////
+
+function game(){
+
+    drawArena();
+
+    drawTowers();
+
+    troops.forEach(t=>{
+
+        t.update();
+        t.draw();
+    });
+
+    enemyTroops.forEach(t=>{
+
+        t.update();
+        t.draw();
+    });
+
+    // elixir regen
+    elixir += 0.01;
+
+    if(elixir > 10)
+        elixir = 10;
+
+    elixirBar.style.width =
+        (elixir*10)+"%";
+
+    if(!checkWin()){
+
+        requestAnimationFrame(game);
+    }
+}
+
+game();
+
+</script>
+</body>
+</html>
